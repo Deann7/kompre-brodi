@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ApiError, throttle, toResponse } from "@/lib/api";
 import { generate } from "@/lib/gemini";
 import { evalPrompt } from "@/lib/prompts";
-import { formatSources, retrieve } from "@/lib/retrieval";
+import { caseFile, formatSources, search } from "@/lib/retrieval";
 import { configSchema, evaluationSchema, messagesSchema, WEIGHTS, type Evaluation } from "@/lib/schemas";
 
 const body = z.object({ config: configSchema, messages: messagesSchema.min(2) });
@@ -15,7 +15,9 @@ export async function POST(req: Request) {
     const { config, messages } = parsed.data;
 
     const transcript = messages.map((m) => `${m.role === "examiner" ? "Penguji" : "Mahasiswa"}: ${m.text}`).join("\n");
-    const sources = formatSources(await retrieve(config, `${config.topic} ${transcript.slice(-1500)}`, 8));
+    const sources = config.caseId
+      ? (await caseFile(config.caseId)).text
+      : formatSources(await search(`${config.topic} ${transcript.slice(-1500)}`, config.source, 8));
 
     const res = await generate({
       contents: transcript,

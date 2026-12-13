@@ -1,21 +1,17 @@
 "use client";
 
+import { Mic, MicOff } from "lucide-react";
 import { useSpeechSupport } from "@/hooks/useDictation";
 
 export default function Capabilities() {
   const supported = useSpeechSupport();
 
   return (
-    <p className="flex gap-2 text-sm">
-      <span className={supported ? "text-teal" : "text-amber-700"} aria-hidden>
-        {supported ? "✓" : "!"}
-      </span>
-      <span>
-        <strong>Dikte suara:</strong>{" "}
-        {supported
-          ? "Didukung. Tekan tombol mikrofon di kolom jawaban."
-          : "Tidak didukung browser ini. Ketik jawaban Anda (Chrome atau Edge disarankan)."}
-      </span>
+    <p className="flex items-start gap-2 text-sm text-muted">
+      {supported ? <Mic size={16} className="mt-0.5 shrink-0 text-brand" /> : <MicOff size={16} className="mt-0.5 shrink-0 text-amber-600" />}
+      {supported
+        ? "Dikte suara didukung: tekan tombol mikrofon di kolom jawaban."
+        : "Browser ini tidak mendukung dikte suara. Ketik jawaban Anda (Chrome atau Edge disarankan)."}
     </p>
   );
 }

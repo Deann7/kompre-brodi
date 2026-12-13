@@ -1,4 +1,4 @@
-import type { Evaluation } from "./schemas";
+import type { Evaluation, Stage } from "./schemas";
 
 export type Chunk = { id: string; doc: string; page: number; text: string };
 
@@ -42,11 +42,23 @@ export const DEFAULT_CONFIG: ExamConfig = {
   minutes: 10,
 };
 
-export type Msg = { role: "examiner" | "student"; text: string };
+export type Msg = { role: "examiner" | "student"; text: string; stage?: Stage };
+
+export const STAGE_LABEL: Record<Stage, string> = {
+  pemicu: "Pemicu",
+  kegawatan: "Penilaian awal",
+  anamnesis: "Anamnesis",
+  pemeriksaan_fisik: "Pemeriksaan fisik",
+  penunjang: "Penunjang",
+  diagnosis: "Diagnosis",
+  tatalaksana: "Tatalaksana",
+  edukasi: "Edukasi",
+  selesai: "Selesai",
+};
 
 export type Session = { id: string; date: string; config: ExamConfig; messages: Msg[]; evaluation?: Evaluation };
 
-export const EXAMINERS: Record<ExaminerId, { name: string; skin: string; hair: string; coat: string }> = {
-  amanda: { name: "Dr. Amanda", skin: "#f1c9a5", hair: "#3b2a22", coat: "#ffffff" },
-  adrian: { name: "Dr. Adrian", skin: "#d9a982", hair: "#1c1c1c", coat: "#e6eef0" },
+export const EXAMINERS: Record<ExaminerId, { name: string; role: string }> = {
+  amanda: { name: "Dr. Amanda", role: "Pembimbing ramah dan suportif" },
+  adrian: { name: "Dr. Adrian", role: "Penguji tegas dan kritis" },
 };

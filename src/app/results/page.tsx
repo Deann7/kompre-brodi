@@ -1,24 +1,49 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
+import Reveal from "@/components/Reveal";
 import { save, useStored } from "@/hooks/useStorage";
 import type { Evaluation } from "@/lib/schemas";
 import type { Session } from "@/lib/types";
 
 const labels: Record<keyof Evaluation["categories"], string> = {
-  knowledge: "Akurasi pengetahuan (30%)",
-  reasoning: "Penalaran klinis (25%)",
-  completeness: "Kelengkapan (20%)",
-  communication: "Komunikasi (15%)",
-  followUp: "Pertanyaan lanjutan (10%)",
+  knowledge: "Akurasi pengetahuan · 30%",
+  reasoning: "Penalaran klinis · 25%",
+  completeness: "Kelengkapan · 20%",
+  communication: "Komunikasi · 15%",
+  followUp: "Pertanyaan lanjutan · 10%",
 };
+
+function Ring({ value }: { value: number }) {
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 120 120" className="size-36 -rotate-90" role="img" aria-label={`Skor ${value} dari 100`}>
+      <circle cx="60" cy="60" r={r} fill="none" strokeWidth="9" className="stroke-soft" />
+      <motion.circle
+        cx="60"
+        cy="60"
+        r={r}
+        fill="none"
+        strokeWidth="9"
+        strokeLinecap="round"
+        className="stroke-brand"
+        strokeDasharray={c}
+        initial={{ strokeDashoffset: c }}
+        animate={{ strokeDashoffset: c * (1 - value / 100) }}
+        transition={{ duration: 1.1, ease: "easeOut" }}
+      />
+    </svg>
+  );
+}
 
 const List = ({ title, items }: { title: string; items: string[] }) =>
   items.length > 0 && (
     <div>
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <ul className="list-disc pl-5 text-sm">
+      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
+      <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted">
         {items.map((t, i) => (
           <li key={i}>{t}</li>
         ))}
@@ -79,124 +104,128 @@ export default function ResultsPage() {
 
   if (!session) {
     return (
-      <p className="text-sm">
-        Tidak ada hasil.{" "}
-        <Link href="/" className="text-teal underline">
-          Kembali ke beranda
-        </Link>
-      </p>
+      <div className="card mx-auto max-w-md space-y-3 p-6 text-center">
+        <p className="text-sm text-muted">Tidak ada hasil.</p>
+        <Link href="/" className="btn btn-primary">Ke beranda</Link>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Hasil: {session.config.topic}</h1>
-        <Link href="/" className="text-sm text-teal underline">
-          Beranda
-        </Link>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <Reveal>
+        <p className="eyebrow">Hasil ujian</p>
+        <h1 className="display mt-2 text-4xl">{session.config.topic}</h1>
+      </Reveal>
 
-      {loading && <p className="text-sm">Menyusun evaluasi…</p>}
-      {unsaved && (
-        <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-          Hasil belum tersimpan di riwayat: {saveError}{" "}
-          <button className="underline" onClick={() => store(unsaved)}>
-            Simpan ulang
-          </button>
-        </p>
+      {loading && (
+        <div className="card flex items-center gap-3 p-5 text-sm">
+          <span className="size-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+          Menyusun evaluasi…
+        </div>
       )}
       {error && (
-        <p className="text-sm text-red-800">
-          {error}{" "}
-          <button className="underline" onClick={evaluate}>
-            Coba lagi
-          </button>
+        <p className="card flex items-center justify-between gap-3 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">
+          {error}
+          <button className="shrink-0 font-medium underline" onClick={evaluate}>Coba lagi</button>
+        </p>
+      )}
+      {unsaved && (
+        <p className="card flex items-center justify-between gap-3 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">
+          Hasil belum tersimpan di riwayat: {saveError}
+          <button className="shrink-0 font-medium underline" onClick={() => store(unsaved)}>Simpan ulang</button>
         </p>
       )}
 
       {!evaluation && !loading && (
-        <div className="space-y-3 rounded-lg border border-sage bg-white p-5">
-          <h2 className="font-semibold">Periksa transkrip</h2>
-          <p className="text-sm text-forest/70">
-            Pengenalan suara bisa salah menangkap istilah medis. Koreksi jawaban Anda sebelum dievaluasi.
-          </p>
-          {session.messages.map((m, i) =>
-            m.role === "student" ? (
-              <label key={i} className="block space-y-1 text-sm">
-                <span className="font-medium text-teal">Jawaban Anda</span>
-                <textarea
-                  rows={3}
-                  maxLength={2000}
-                  className="w-full rounded-md border border-mint px-3 py-2"
-                  value={edits[i] ?? m.text}
-                  onChange={(e) => setEdits((prev) => ({ ...prev, [i]: e.target.value }))}
-                />
-              </label>
-            ) : (
-              <p key={i} className="text-sm text-forest/80">
-                <span className="font-medium">Penguji:</span> {m.text}
-              </p>
-            ),
-          )}
-          <button
-            className="rounded-md bg-teal px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-            disabled={!answered}
-            onClick={evaluate}
-          >
-            Evaluasi
-          </button>
-          {!answered && <p className="text-sm">Belum ada jawaban untuk dievaluasi.</p>}
-        </div>
+        <Reveal>
+          <div className="card space-y-4 p-6">
+            <div>
+              <h2 className="font-semibold">Periksa transkrip</h2>
+              <p className="text-sm text-muted">Dikte suara bisa salah menangkap istilah medis. Koreksi jawaban Anda sebelum dievaluasi.</p>
+            </div>
+            <div className="space-y-3">
+              {session.messages.map((m, i) =>
+                m.role === "student" ? (
+                  <label key={i} className="block space-y-1 text-sm">
+                    <span className="font-medium text-brand">Jawaban Anda</span>
+                    <textarea rows={2} maxLength={2000} className="input" value={edits[i] ?? m.text} onChange={(e) => setEdits((prev) => ({ ...prev, [i]: e.target.value }))} />
+                  </label>
+                ) : (
+                  <p key={i} className="rounded-xl bg-soft px-4 py-2.5 text-sm text-muted">
+                    <span className="font-medium text-ink">Penguji:</span> {m.text}
+                  </p>
+                ),
+              )}
+            </div>
+            <button className="btn btn-primary" disabled={!answered} onClick={evaluate}>Evaluasi</button>
+            {!answered && <p className="text-sm text-muted">Belum ada jawaban untuk dievaluasi.</p>}
+          </div>
+        </Reveal>
       )}
 
       {evaluation && (
         <>
-          <div className="rounded-lg border border-sage bg-white p-5">
-            <p className="text-4xl font-semibold text-teal">{evaluation.overall}</p>
-            <p className="text-xs text-forest/70">Estimasi AI, bukan nilai akademik resmi atau prediksi hasil ujian sebenarnya.</p>
-            <dl className="mt-4 grid gap-2 sm:grid-cols-2">
-              {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
-                <div key={k}>
-                  <dt className="flex justify-between text-sm">
-                    <span>{labels[k]}</span>
-                    <span>{evaluation.categories[k]}</span>
-                  </dt>
-                  <dd className="h-2 rounded bg-sage">
-                    <div className="h-2 rounded bg-teal" style={{ width: `${evaluation.categories[k]}%` }} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+          <Reveal>
+            <div className="card grid items-center gap-6 p-6 sm:grid-cols-[auto_1fr]">
+              <div className="relative mx-auto">
+                <Ring value={evaluation.overall} />
+                <span className="display absolute inset-0 grid place-items-center text-5xl text-brand">{evaluation.overall}</span>
+              </div>
+              <div className="space-y-3">
+                <p className="text-xs text-muted">Estimasi AI, bukan nilai akademik resmi atau prediksi hasil ujian sebenarnya.</p>
+                <dl className="space-y-2.5">
+                  {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
+                    <div key={k}>
+                      <dt className="flex justify-between text-sm">
+                        <span>{labels[k]}</span>
+                        <span className="tabular-nums">{evaluation.categories[k]}</span>
+                      </dt>
+                      <dd className="mt-1 h-1.5 overflow-hidden rounded-full bg-soft">
+                        <motion.div className="h-full rounded-full bg-brand" initial={{ width: 0 }} animate={{ width: `${evaluation.categories[k]}%` }} transition={{ duration: 0.9, ease: "easeOut" }} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </div>
+          </Reveal>
 
-          <div className="grid gap-4 rounded-lg border border-sage bg-white p-5 sm:grid-cols-3">
-            <List title="Kekuatan" items={evaluation.strengths} />
-            <List title="Perlu ditingkatkan" items={evaluation.improvements} />
-            <List title="Topik revisi" items={evaluation.revision} />
-          </div>
-          <p className="text-sm">
-            <strong>Latihan berikutnya:</strong> {evaluation.nextStep}
-          </p>
+          <Reveal>
+            <div className="card grid gap-5 p-6 sm:grid-cols-3">
+              <List title="Kekuatan" items={evaluation.strengths} />
+              <List title="Perlu ditingkatkan" items={evaluation.improvements} />
+              <List title="Topik revisi" items={evaluation.revision} />
+            </div>
+          </Reveal>
+          <Reveal>
+            <p className="card bg-soft p-5 text-sm">
+              <strong>Latihan berikutnya:</strong> {evaluation.nextStep}
+            </p>
+          </Reveal>
 
           <ul className="space-y-3">
             {evaluation.questions.map((q, i) => (
-              <li key={i} className="space-y-2 rounded-lg border border-sage bg-white p-4">
-                <p className="font-medium">
-                  {i + 1}. {q.question}
-                </p>
-                <p className="text-sm text-forest/80">Jawaban Anda: {q.answer}</p>
-                <p className="text-sm">{q.feedback}</p>
-                <List title="Konsep benar" items={q.correct} />
-                <List title="Konsep keliru" items={q.incorrect} />
-                <List title="Konsep terlewat" items={q.missing} />
-                <p className="text-sm">
-                  <strong>Jawaban yang lebih baik:</strong> {q.improved}
-                </p>
-                {q.references.length > 0 && <p className="text-xs text-forest/70">Sumber: {q.references.join("; ")}</p>}
-              </li>
+              <Reveal key={i}>
+                <li className="card space-y-3 p-5">
+                  <p className="font-medium"><span className="display mr-2 text-2xl text-brand/60">{i + 1}</span>{q.question}</p>
+                  <p className="rounded-xl bg-soft px-4 py-2.5 text-sm text-muted"><span className="font-medium text-ink">Jawaban Anda:</span> {q.answer}</p>
+                  <p className="text-sm">{q.feedback}</p>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <List title="Konsep benar" items={q.correct} />
+                    <List title="Konsep keliru" items={q.incorrect} />
+                    <List title="Konsep terlewat" items={q.missing} />
+                  </div>
+                  <p className="text-sm"><strong>Jawaban yang lebih baik:</strong> <span className="text-muted">{q.improved}</span></p>
+                  {q.references.length > 0 && <p className="text-xs text-muted">Sumber: {q.references.join("; ")}</p>}
+                </li>
+              </Reveal>
             ))}
           </ul>
+          <div className="flex gap-2">
+            <Link href="/cases" className="btn btn-primary">Ujian kasus lain</Link>
+            <Link href="/progress" className="btn">Lihat kemajuan</Link>
+          </div>
         </>
       )}
     </div>

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ApiError } from "./api";
 import { db, dbEnabled, must } from "./supabase";
-import type { Chunk, Doc, ExamConfig } from "./types";
+import type { Chunk, Doc } from "./types";
 
 const file = path.join(process.cwd(), "materials", "processed", "chunks.json");
 let cache: Chunk[] | null = null;
@@ -23,7 +23,7 @@ async function loadChunks(): Promise<Chunk[]> {
 const tokenize = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((t) => t.length > 2);
 const unique = (s: string) => [...new Set(tokenize(s))];
 
-async function searchDb(query: string, source: string, k: number, range?: [number, number]): Promise<Chunk[]> {
+async function searchDb(query: string, source: string, k: number): Promise<Chunk[]> {
   const terms = unique(query).slice(0, 12);
   if (!terms.length) return [];
   const rows = must<Row[]>(
@@ -31,7 +31,6 @@ async function searchDb(query: string, source: string, k: number, range?: [numbe
       p_q: terms.join(" | "),
       p_doc: source === "all" ? null : source,
       p_k: k,
-      ...(range && { p_from: range[0], p_to: range[1] }),
     }),
   );
   return rows.map((r) => ({ id: r.chunk_id, doc: r.doc_name, page: r.chunk_page, text: r.chunk_body }));
@@ -69,34 +68,41 @@ async function searchLocal(query: string, source: string, k: number): Promise<Ch
 export const search = (query: string, source: string, k = 5) =>
   dbEnabled() ? searchDb(query, source, k) : searchLocal(query, source, k);
 
-async function searchCase(caseId: string, query: string, k: number): Promise<Chunk[]> {
-  const row = must<{ document_id: string; page_start: number; page_end: number; documents: { name: string } } | null>(
-    await db().from("cases").select("document_id,page_start,page_end,documents(name)").eq("id", caseId).maybeSingle(),
+export type CaseFile = { title: string; category: string; doc: string; text: string };
+
+export async function caseFile(caseId: string): Promise<CaseFile> {
+  const row = must<{
+    title: string;
+    category: string;
+    document_id: string;
+    page_start: number;
+    page_end: number;
+    documents: { name: string };
+  } | null>(
+    await db()
+      .from("cases")
+      .select("title,category,document_id,page_start,page_end,documents(name)")
+      .eq("id", caseId)
+      .maybeSingle(),
   );
   if (!row) throw new ApiError(404, "Kasus tidak ditemukan. Jalankan ulang npm run cases.");
 
-  const [intro, hits] = await Promise.all([
-    db()
+  const rows = must<{ id: string; page: number; body: string }[]>(
+    await db()
       .from("document_chunks")
       .select("id,page,body")
       .eq("document_id", row.document_id)
-      .eq("page", row.page_start)
-      .order("id")
-      .limit(3),
-    searchDb(query, row.documents.name, k, [row.page_start, row.page_end]),
-  ]);
-  const opening = must<{ id: string; page: number; body: string }[]>(intro).map((r) => ({
-    id: r.id,
-    doc: row.documents.name,
-    page: r.page,
-    text: r.body,
-  }));
-  const seen = new Set(opening.map((c) => c.id));
-  return [...opening, ...hits.filter((c) => !seen.has(c.id))];
+      .gte("page", row.page_start)
+      .lte("page", row.page_end)
+      .limit(500),
+  );
+  const part = (id: string) => Number(id.split("-").pop());
+  const text = rows
+    .sort((a, b) => a.page - b.page || part(a.id) - part(b.id))
+    .map((r) => `[hal.${r.page}] ${r.body}`)
+    .join("\n");
+  return { title: row.title, category: row.category, doc: row.documents.name, text };
 }
-
-export const retrieve = (config: ExamConfig, query: string, k = 5) =>
-  config.caseId ? searchCase(config.caseId, query, k) : search(query, config.source, k);
 
 export async function listDocs(): Promise<Doc[]> {
   if (dbEnabled()) {

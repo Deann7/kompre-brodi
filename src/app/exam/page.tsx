@@ -1,32 +1,22 @@
 "use client";
 
-import { Mic, Square } from "lucide-react";
-import dynamic from "next/dynamic";
+import { Check, Mic, Pause, Play, Send, Square, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { AvatarState } from "@/components/Avatar";
+import Avatar, { type AvatarState } from "@/components/Avatar";
 import { useDictation } from "@/hooks/useDictation";
 import { save, useStored } from "@/hooks/useStorage";
-import { EXAMINERS, type ExamConfig, type Msg } from "@/lib/types";
-
-const Avatar = dynamic(() => import("@/components/Avatar"), {
-  ssr: false,
-  loading: () => <div className="grid h-full place-items-center text-sm text-forest/60">Memuat karakter…</div>,
-});
+import { STAGES, type Stage } from "@/lib/schemas";
+import { EXAMINERS, STAGE_LABEL, type ExamConfig, type Msg } from "@/lib/types";
 
 type Phase = "thinking" | "listening" | "idle" | "paused" | "error";
 
-const avatarState: Record<Phase, AvatarState> = {
-  thinking: "THINKING",
-  listening: "LISTENING",
-  idle: "IDLE",
-  paused: "PAUSED",
-  error: "ERROR",
-};
+const STEPS = STAGES.filter((s) => s !== "pemicu" && s !== "selesai");
 
 const statusText: Record<Phase, string> = {
-  thinking: "Berpikir…",
+  thinking: "Berpikir",
   listening: "Mendengarkan",
   idle: "Menunggu jawaban",
   paused: "Dijeda",
@@ -35,7 +25,6 @@ const statusText: Record<Phase, string> = {
 
 const SILENCE_KEY = "komdef:silence";
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const btn = "rounded-md border border-mint bg-white px-3 py-2 text-sm hover:border-teal disabled:opacity-50";
 const loadSilence = () => Number(localStorage.getItem(SILENCE_KEY)) || 2500;
 
 export default function ExamPage() {
@@ -43,34 +32,44 @@ export default function ExamPage() {
 
   if (!config) {
     return (
-      <p className="text-sm">
-        Konfigurasi ujian tidak ditemukan.{" "}
-        <Link href="/" className="text-teal underline">
-          Kembali ke beranda
-        </Link>
-      </p>
+      <div className="card mx-auto max-w-md space-y-3 p-6 text-center">
+        <p className="text-sm text-muted">Konfigurasi ujian tidak ditemukan.</p>
+        <Link href="/cases" className="btn btn-primary">Pilih kasus</Link>
+      </div>
     );
   }
 
   return <Room config={config} />;
 }
 
+function Dots() {
+  return (
+    <span className="inline-flex gap-1" aria-label="Penguji sedang mengetik">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="size-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${i * 0.15}s` }} />
+      ))}
+    </span>
+  );
+}
+
 function Room({ config }: { config: ExamConfig }) {
   const router = useRouter();
   const dictation = useDictation();
   const examiner = EXAMINERS[config.examiner];
+  const caseMode = Boolean(config.caseId);
 
   const [messages, setMessages] = useState<Msg[]>([]);
   const [phase, setPhase] = useState<Phase>("thinking");
+  const [stage, setStage] = useState<Stage>("pemicu");
   const [error, setError] = useState("");
   const [left, setLeft] = useState(config.minutes * 60);
   const [closing, setClosing] = useState(false);
   const [avatarOn, setAvatarOn] = useState(true);
-  const [lowPower, setLowPower] = useState(false);
   const [input, setInput] = useState("");
   const [silenceMs, setSilenceMs] = useState(loadSilence);
 
   const log = useRef<Msg[]>([]);
+  const list = useRef<HTMLUListElement>(null);
   const abort = useRef<AbortController | null>(null);
   const remaining = useRef(config.minutes * 60);
   const flags = useRef({ paused: false, ended: false, busy: false });
@@ -85,11 +84,7 @@ function Room({ config }: { config: ExamConfig }) {
     flags.current.ended = true;
     dictation.stop();
     abort.current?.abort();
-    save(
-      "komdef:last",
-      { id: crypto.randomUUID(), date: new Date().toISOString(), config, messages: log.current },
-      "session",
-    );
+    save("komdef:last", { id: crypto.randomUUID(), date: new Date().toISOString(), config, messages: log.current }, "session");
     router.push("/results");
   };
 
@@ -111,7 +106,8 @@ function Room({ config }: { config: ExamConfig }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Gagal menghubungi server.");
       if (ctl.signal.aborted || f.ended) return;
-      append({ role: "examiner", text: data.text });
+      append({ role: "examiner", text: data.text, stage: data.stage });
+      if (data.stage) setStage(data.stage);
       setClosing(Boolean(data.done));
       setPhase("idle");
     } catch (e) {
@@ -199,77 +195,114 @@ function Room({ config }: { config: ExamConfig }) {
     };
   }, [stop]);
 
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
+  }, [messages, phase]);
+
   const answered = messages.filter((m) => m.role === "student").length;
+  const stepIndex = STEPS.indexOf(stage as (typeof STEPS)[number]);
+  const progress = caseMode ? (stage === "selesai" ? 1 : Math.max(stepIndex, 0) / STEPS.length) : Math.min(answered / config.questions, 1);
   const canType = (phase === "idle" || phase === "listening" || phase === "error") && !closing;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-      <section className="space-y-3">
-        <div className="flex items-center justify-between text-sm">
-          <div>
-            <p className="font-semibold">{examiner.name}</p>
-            <p className="text-forest/70" aria-live="polite">
-              {statusText[phase]}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="font-mono text-lg">{clock(left)}</p>
-            <p className="text-forest/70">
-              Jawaban {answered}/{config.questions}
-            </p>
+    <div className="grid gap-5 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[340px_1fr]">
+      <aside className="flex min-h-0 flex-col gap-4">
+        <div className="card overflow-hidden">
+          {avatarOn && <Avatar id={config.examiner} state={phase as AvatarState} className="aspect-[16/10] w-full lg:aspect-[3/4]" priority />}
+          <div className="space-y-3 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-semibold">{examiner.name}</p>
+                <p className="flex items-center gap-2 text-sm text-muted" aria-live="polite">
+                  <span className={`size-2 rounded-full ${phase === "error" ? "bg-red-500" : phase === "paused" ? "bg-amber-500" : "animate-pulse bg-brand"}`} />
+                  {statusText[phase]}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="font-mono text-xl tabular-nums">{clock(left)}</p>
+                <p className="text-xs text-muted">{caseMode ? STAGE_LABEL[stage] : `Jawaban ${answered}/${config.questions}`}</p>
+              </div>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-soft">
+              <motion.div className="h-full rounded-full bg-brand" animate={{ width: `${progress * 100}%` }} transition={{ duration: 0.6, ease: "easeOut" }} />
+            </div>
           </div>
         </div>
-
-        <div className="h-72 overflow-hidden rounded-lg bg-sage sm:h-96">
-          {avatarOn ? (
-            <Avatar id={config.examiner} state={avatarState[phase]} lowPower={lowPower} />
-          ) : (
-            <div className="grid h-full place-items-center text-sm text-forest/70">Karakter disembunyikan</div>
-          )}
-        </div>
-
-        <p className="text-xs text-forest/70">Topik: {config.topic}</p>
 
         <div className="flex flex-wrap gap-2">
-          <button className={btn} onClick={togglePause} disabled={closing}>
+          <button className="btn" onClick={togglePause} disabled={closing}>
+            {phase === "paused" ? <Play size={15} /> : <Pause size={15} />}
             {phase === "paused" ? "Lanjut" : "Jeda"}
           </button>
-          <button className={btn} onClick={() => setAvatarOn((v) => !v)}>
+          <button className="btn" onClick={() => setAvatarOn((v) => !v)}>
             {avatarOn ? "Sembunyikan karakter" : "Tampilkan karakter"}
           </button>
-          <button className={btn} onClick={() => setLowPower((v) => !v)}>
-            Hemat daya: {lowPower ? "on" : "off"}
-          </button>
-          <button className="rounded-md bg-forest px-3 py-2 text-sm text-white" onClick={finish}>
-            Akhiri
+          <button className="btn border-transparent bg-ink text-canvas hover:border-transparent hover:opacity-90" onClick={finish}>
+            <X size={15} /> Akhiri
           </button>
         </div>
 
-        <details className="rounded-md border border-sage bg-white p-3 text-sm">
+        <details className="card p-3 text-sm">
           <summary className="cursor-pointer font-medium">Pengaturan dikte</summary>
-          <label className="mt-3 block space-y-1">
-            Dikte berhenti otomatis setelah diam {(silenceMs / 1000).toFixed(1)} dtk
-            <input type="range" min={1000} max={6000} step={500} className="w-full" value={silenceMs}
-              onChange={(e) => changeSilence(Number(e.target.value))} />
+          <label className="mt-3 block space-y-1 text-muted">
+            Berhenti otomatis setelah diam {(silenceMs / 1000).toFixed(1)} dtk
+            <input type="range" min={1000} max={6000} step={500} className="w-full accent-brand" value={silenceMs} onChange={(e) => changeSilence(Number(e.target.value))} />
           </label>
         </details>
-      </section>
+      </aside>
 
-      <section className="flex h-[32rem] flex-col rounded-lg border border-sage bg-white">
-        <ul className="flex-1 space-y-2 overflow-y-auto p-3 text-sm" aria-live="polite">
-          {messages.map((m, i) => (
-            <li key={i} className={m.role === "student" ? "ml-8 rounded-md bg-sage p-2" : "mr-8 rounded-md bg-canvas p-2"}>
-              <span className="block text-xs font-medium text-teal">{m.role === "student" ? "Anda" : examiner.name}</span>
-              {m.text}
+      <section className="card flex min-h-[32rem] min-w-0 flex-col overflow-hidden lg:min-h-0">
+        <header className="space-y-3 border-b border-line p-4">
+          <p className="truncate text-sm font-medium">{config.topic}</p>
+          {caseMode && (
+            <ol className="flex gap-1.5 overflow-x-auto pb-0.5" aria-label="Tahapan ujian">
+              {STEPS.map((s, i) => {
+                const done = stage === "selesai" || i < stepIndex;
+                const current = i === stepIndex;
+                return (
+                  <li
+                    key={s}
+                    aria-current={current ? "step" : undefined}
+                    className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                      current ? "border-brand bg-brand text-on-brand" : done ? "border-brand/40 bg-soft text-ink" : "border-line text-muted"
+                    }`}
+                  >
+                    {done && <Check size={12} />}
+                    {STAGE_LABEL[s]}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </header>
+
+        <ul ref={list} data-lenis-prevent className="flex-1 space-y-3 overflow-y-auto p-4 text-[15px] leading-relaxed" aria-live="polite">
+          <AnimatePresence initial={false}>
+            {messages.map((m, i) => (
+              <motion.li
+                key={i}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3 }}
+                className={`max-w-[88%] rounded-2xl px-4 py-2.5 ${m.role === "student" ? "ml-auto rounded-br-md bg-brand text-on-brand" : "rounded-bl-md bg-soft"}`}
+              >
+                {m.role === "examiner" && <span className="mb-0.5 block text-xs font-medium text-brand">{examiner.name}</span>}
+                {m.text}
+              </motion.li>
+            ))}
+          </AnimatePresence>
+          {phase === "thinking" && (
+            <li className="w-fit rounded-2xl rounded-bl-md bg-soft px-4 py-3">
+              <Dots />
             </li>
-          ))}
+          )}
         </ul>
 
         {error && (
-          <div className="flex items-center justify-between gap-2 border-t border-sage bg-red-50 p-2 text-sm text-red-800">
+          <div className="flex items-center justify-between gap-3 border-t border-line bg-red-500/10 px-4 py-2.5 text-sm text-red-700 dark:text-red-300">
             <span>{error}</span>
             {phase === "error" && (
-              <button className="shrink-0 underline" onClick={() => void turn()}>
+              <button className="shrink-0 font-medium underline" onClick={() => void turn()}>
                 Coba lagi
               </button>
             )}
@@ -277,14 +310,14 @@ function Room({ config }: { config: ExamConfig }) {
         )}
 
         {closing ? (
-          <div className="border-t border-sage p-3">
-            <button className="w-full rounded-md bg-teal px-4 py-2.5 font-medium text-white hover:bg-forest" onClick={finish}>
+          <div className="border-t border-line p-4">
+            <button className="btn btn-primary w-full py-3" onClick={finish}>
               Lihat hasil ujian
             </button>
           </div>
         ) : (
           <form
-            className="space-y-1 border-t border-sage p-2"
+            className="space-y-1.5 border-t border-line p-3"
             onSubmit={(e) => {
               e.preventDefault();
               if (canType) submit(input);
@@ -293,7 +326,7 @@ function Room({ config }: { config: ExamConfig }) {
             <div className="flex items-end gap-2">
               <textarea
                 rows={2}
-                className="flex-1 resize-none rounded-md border border-mint px-3 py-2 text-sm focus:outline-teal disabled:bg-canvas"
+                className="input flex-1 resize-none"
                 value={input}
                 maxLength={2000}
                 onChange={(e) => setInput(e.target.value)}
@@ -303,7 +336,7 @@ function Room({ config }: { config: ExamConfig }) {
                     if (canType) submit(input);
                   }
                 }}
-                placeholder="Ketik jawaban, atau tekan mikrofon untuk mendikte…"
+                placeholder={caseMode ? "Tanyakan data pasien, minta pemeriksaan, atau sampaikan analisis Anda…" : "Ketik jawaban, atau tekan mikrofon untuk mendikte…"}
                 disabled={!canType}
               />
               <button
@@ -312,18 +345,15 @@ function Room({ config }: { config: ExamConfig }) {
                 disabled={!dictation.supported || !canType}
                 aria-label={phase === "listening" ? "Selesai mendikte" : "Mulai mendikte"}
                 title={dictation.supported ? undefined : "Browser ini tidak mendukung dikte suara"}
-                className={`rounded-md border px-3 py-2 disabled:opacity-50 ${phase === "listening" ? "border-red-600 bg-red-600 text-white" : "border-mint bg-white hover:border-teal"}`}
+                className={`btn size-11 !p-0 ${phase === "listening" ? "!border-red-600 !bg-red-600 text-white" : ""}`}
               >
-                {phase === "listening" ? <Square size={18} /> : <Mic size={18} />}
+                {phase === "listening" ? <Square size={16} /> : <Mic size={18} />}
               </button>
-              <button className="rounded-md bg-teal px-3 py-2 text-sm text-white disabled:opacity-50" disabled={!canType || !input.trim()}>
-                Kirim
+              <button className="btn btn-primary size-11 !p-0" disabled={!canType || !input.trim()} aria-label="Kirim">
+                <Send size={17} />
               </button>
             </div>
-            <p className="px-1 text-xs text-forest/60">
-              Enter untuk kirim, Shift+Enter baris baru. Mikrofon hanya aktif saat ditekan; di Chrome audio diproses layanan
-              pengenalan suara browser.
-            </p>
+            <p className="px-1 text-xs text-muted">Enter kirim, Shift+Enter baris baru. Mikrofon hanya aktif saat ditekan.</p>
           </form>
         )}
       </section>

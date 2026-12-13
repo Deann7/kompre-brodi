@@ -11,9 +11,27 @@ export const configSchema = z.object({
   minutes: z.number().int().min(1).max(60),
 });
 
+export const STAGES = [
+  "pemicu",
+  "kegawatan",
+  "anamnesis",
+  "pemeriksaan_fisik",
+  "penunjang",
+  "diagnosis",
+  "tatalaksana",
+  "edukasi",
+  "selesai",
+] as const;
+
+export type Stage = (typeof STAGES)[number];
+
+const stageSchema = z.enum(STAGES);
+
 export const messagesSchema = z
-  .array(z.object({ role: z.enum(["examiner", "student"]), text: z.string().max(2000) }))
-  .max(60);
+  .array(z.object({ role: z.enum(["examiner", "student"]), text: z.string().max(4000), stage: stageSchema.optional() }))
+  .max(120);
+
+export const caseTurnSchema = z.object({ reply: z.string().min(1), stage: stageSchema });
 
 const score = z.number().min(0).max(100);
 

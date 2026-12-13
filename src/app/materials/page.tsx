@@ -1,12 +1,11 @@
 "use client";
 
+import { Bookmark, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import Reveal from "@/components/Reveal";
 import type { Chunk, Doc } from "@/lib/types";
 
 type Mark = { page: number; bookmarked: boolean; note: string };
-
-const field = "rounded-md border border-mint bg-white px-3 py-2 text-sm focus:outline-teal";
-const btn = "rounded-md border border-mint bg-white px-3 py-2 text-sm hover:border-teal disabled:opacity-50";
 
 function PageNote({ mark, onSave }: { mark?: Mark; onSave: (bookmarked: boolean, note: string) => Promise<void> }) {
   const [bookmarked, setBookmarked] = useState(mark?.bookmarked ?? false);
@@ -14,21 +13,14 @@ function PageNote({ mark, onSave }: { mark?: Mark; onSave: (bookmarked: boolean,
   const [saving, setSaving] = useState(false);
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={bookmarked} onChange={(e) => setBookmarked(e.target.checked)} />
+        <input type="checkbox" className="size-4 accent-brand" checked={bookmarked} onChange={(e) => setBookmarked(e.target.checked)} />
         Bookmark halaman ini
       </label>
-      <textarea
-        rows={4}
-        maxLength={5000}
-        className={`${field} w-full`}
-        placeholder="Catatan untuk halaman ini…"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
+      <textarea rows={4} maxLength={5000} className="input" placeholder="Catatan untuk halaman ini…" value={note} onChange={(e) => setNote(e.target.value)} />
       <button
-        className={btn}
+        className="btn btn-primary"
         disabled={saving}
         onClick={async () => {
           setSaving(true);
@@ -101,86 +93,97 @@ export default function MaterialsPage() {
     setMarks(bookmarked || note.trim() ? [...kept, { page, bookmarked, note }].sort((a, b) => a.page - b.page) : kept);
   };
 
-  if (error && !doc) return <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>;
-  if (!doc) return <p className="text-sm">Belum ada materi. Jalankan <code>npm run ingest</code> setelah menaruh PDF di <code>materials/original</code>.</p>;
+  if (error && !doc) return <p className="card bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">{error}</p>;
+  if (!doc) return <p className="text-sm text-muted">Belum ada materi. Jalankan <code>npm run ingest</code> setelah menaruh PDF di <code>materials/original</code>.</p>;
 
   const current = marks.find((m) => m.page === page);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <select className={field} value={doc.id} onChange={(e) => choose(e.target.value)}>
-            {docs.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
-          <button className={btn} disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</button>
-          <input
-            type="number"
-            min={1}
-            max={doc.pages}
-            className={`${field} w-24`}
-            value={page}
-            onChange={(e) => setPage(Math.min(doc.pages, Math.max(1, Number(e.target.value) || 1)))}
-          />
-          <span className="text-sm text-forest/70">/ {doc.pages}</span>
-          <button className={btn} disabled={page >= doc.pages} onClick={() => setPage(page + 1)}>›</button>
-        </div>
-        {doc.review > 0 && (
-          <p className="text-xs text-forest/70">{doc.review} halaman berupa gambar dan tidak ikut terindeks untuk pencarian atau ujian.</p>
-        )}
-        <iframe key={doc.id} title={doc.name} src={`/api/materials/file?id=${doc.id}#page=${page}`} className="h-[70vh] w-full rounded-lg border border-sage bg-white" />
-      </section>
+    <div className="space-y-6">
+      <Reveal className="max-w-2xl">
+        <p className="eyebrow">Materi</p>
+        <h1 className="display mt-3 text-4xl sm:text-5xl">Baca, cari, dan catat.</h1>
+      </Reveal>
 
-      <section className="space-y-5">
-        {error && <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <div className="grid gap-5 lg:grid-cols-[1.7fr_1fr]">
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <select className="input !w-auto min-w-0 flex-1" value={doc.id} onChange={(e) => choose(e.target.value)}>
+              {docs.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+            <button className="btn size-10 !p-0" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Halaman sebelumnya">
+              <ChevronLeft size={16} />
+            </button>
+            <input
+              type="number"
+              min={1}
+              max={doc.pages}
+              className="input !w-20 text-center"
+              value={page}
+              onChange={(e) => setPage(Math.min(doc.pages, Math.max(1, Number(e.target.value) || 1)))}
+            />
+            <span className="text-sm text-muted">/ {doc.pages}</span>
+            <button className="btn size-10 !p-0" disabled={page >= doc.pages} onClick={() => setPage(page + 1)} aria-label="Halaman berikutnya">
+              <ChevronRight size={16} />
+            </button>
+          </div>
+          {doc.review > 0 && <p className="text-xs text-muted">{doc.review} halaman berupa gambar dan tidak ikut terindeks untuk pencarian atau ujian.</p>}
+          <iframe key={doc.id} title={doc.name} src={`/api/materials/file?id=${doc.id}#page=${page}`} className="card h-[72vh] w-full" />
+        </section>
 
-        <form onSubmit={find} className="flex gap-2">
-          <input className={`${field} flex-1`} placeholder="Cari di semua materi…" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button className={btn} disabled={query.trim().length < 2}>Cari</button>
-        </form>
+        <section className="space-y-5">
+          {error && <p className="card bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
 
-        {results && (
-          <ul className="max-h-64 space-y-2 overflow-y-auto text-sm">
-            {results.length === 0 && <li className="text-forest/70">Tidak ada hasil.</li>}
-            {results.map((r) => (
-              <li key={r.id}>
-                <button
-                  className="w-full rounded-md border border-sage bg-white p-2 text-left hover:border-teal"
-                  onClick={() => choose(docs.find((d) => d.name === r.doc)?.id ?? doc.id, r.page)}
-                >
-                  <span className="block text-xs font-medium text-teal">{r.doc} · hal. {r.page}</span>
-                  {r.text.slice(0, 160)}…
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+          <form onSubmit={find} className="flex gap-2">
+            <div className="relative flex-1">
+              <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+              <input className="input pl-10" placeholder="Cari di semua materi…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <button className="btn btn-primary" disabled={query.trim().length < 2}>Cari</button>
+          </form>
 
-        <div className="space-y-2 rounded-lg border border-sage bg-white p-3">
-          <h2 className="font-semibold">Halaman {page}</h2>
-          <PageNote key={`${doc.id}-${page}-${marks.length}`} mark={current} onSave={saveMark} />
-        </div>
-
-        <div className="space-y-2">
-          <h2 className="font-semibold">Bookmark dan catatan</h2>
-          {marks.length === 0 ? (
-            <p className="text-sm text-forest/70">Belum ada.</p>
-          ) : (
-            <ul className="space-y-1 text-sm">
-              {marks.map((m) => (
-                <li key={m.page}>
-                  <button className="w-full rounded-md border border-sage bg-white p-2 text-left hover:border-teal" onClick={() => setPage(m.page)}>
-                    <span className="font-medium text-teal">{m.bookmarked ? "★ " : ""}hal. {m.page}</span>
-                    {m.note && <span className="block truncate text-forest/80">{m.note}</span>}
+          {results && (
+            <ul data-lenis-prevent className="max-h-72 space-y-2 overflow-y-auto text-sm">
+              {results.length === 0 && <li className="text-muted">Tidak ada hasil.</li>}
+              {results.map((r) => (
+                <li key={r.id}>
+                  <button className="card w-full p-3 text-left transition-colors hover:border-brand" onClick={() => choose(docs.find((d) => d.name === r.doc)?.id ?? doc.id, r.page)}>
+                    <span className="block text-xs font-medium text-brand">{r.doc} · hal. {r.page}</span>
+                    <span className="text-muted">{r.text.slice(0, 160)}…</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-        </div>
-      </section>
+
+          <div className="card space-y-3 p-4">
+            <h2 className="font-semibold">Halaman {page}</h2>
+            <PageNote key={`${doc.id}-${page}-${marks.length}`} mark={current} onSave={saveMark} />
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="font-semibold">Bookmark dan catatan</h2>
+            {marks.length === 0 ? (
+              <p className="text-sm text-muted">Belum ada.</p>
+            ) : (
+              <ul className="space-y-1.5 text-sm">
+                {marks.map((m) => (
+                  <li key={m.page}>
+                    <button className="card w-full p-3 text-left transition-colors hover:border-brand" onClick={() => setPage(m.page)}>
+                      <span className="flex items-center gap-1.5 font-medium text-brand">
+                        {m.bookmarked && <Bookmark size={13} fill="currentColor" />} hal. {m.page}
+                      </span>
+                      {m.note && <span className="block truncate text-muted">{m.note}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

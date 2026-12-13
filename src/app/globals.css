@@ -1,23 +1,174 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  --canvas: #f6f9f8;
+  --surface: #ffffff;
+  --soft: #e4efe9;
+  --line: #d3e2db;
+  --ink: #12302b;
+  --muted: #587069;
+  --brand: #1f6f62;
+  --brand-strong: #17564c;
+  --on-brand: #ffffff;
+  --accent: #82b5a1;
+  --shadow: 0 1px 2px rgb(18 48 43 / 0.05), 0 12px 32px -16px rgb(18 48 43 / 0.2);
+}
+
+[data-theme="dark"] {
+  --canvas: #0b1412;
+  --surface: #111e1b;
+  --soft: #182a26;
+  --line: #243732;
+  --ink: #e7f1ee;
+  --muted: #8fa8a1;
+  --brand: #4fb39d;
+  --brand-strong: #6cc9b4;
+  --on-brand: #06201b;
+  --accent: #2f6f61;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+}
+
 @theme inline {
-  --color-canvas: #f8fafc;
-  --color-sage: #ddece4;
-  --color-mint: #82b5a1;
-  --color-teal: #267568;
-  --color-forest: #18332f;
-  --font-sans: var(--font-geist-sans);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-on-brand: var(--on-brand);
+  --color-accent: var(--accent);
+  --shadow-card: var(--shadow);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-display: var(--font-instrument), Georgia, serif;
+}
+
+html {
+  background: var(--canvas);
+  color: var(--ink);
+  scrollbar-gutter: stable;
 }
 
 body {
-  background: var(--color-canvas);
-  color: var(--color-forest);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-surface shadow-card;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-brand disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-transparent bg-brand text-on-brand hover:border-transparent hover:bg-brand-strong;
+  }
+  .input {
+    @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25 disabled:opacity-60;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-sm transition-colors hover:border-brand;
+  }
+  .chip[aria-pressed="true"] {
+    @apply border-brand bg-brand text-on-brand;
+  }
+  .eyebrow {
+    @apply text-xs font-medium uppercase tracking-[0.18em] text-brand;
+  }
+  .display {
+    @apply font-display tracking-tight;
+  }
+}
+
+.avatar-body {
+  transform-origin: 50% 100%;
+  animation: breathe 5.5s ease-in-out infinite;
+}
+
+.avatar-blink {
+  opacity: 0;
+  animation: blink 5s steps(1, end) infinite;
+}
+
+.avatar[data-state="paused"] .avatar-body,
+.avatar[data-state="paused"] .avatar-blink {
+  animation-play-state: paused;
+  filter: grayscale(0.7) brightness(0.9);
+}
+
+.avatar[data-state="thinking"] .avatar-body {
+  animation: breathe 5.5s ease-in-out infinite, lean 3.2s ease-in-out infinite;
+}
+
+.avatar[data-state="error"] .avatar-body {
+  animation: shake 0.5s ease-in-out 1;
+}
+
+@keyframes breathe {
+  50% {
+    transform: scale(1.014) translateY(-3px);
+  }
+}
+
+@keyframes lean {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  50% {
+    rotate: 0.8deg;
+  }
+}
+
+@keyframes blink {
+  0%,
+  93%,
+  100% {
+    opacity: 0;
+  }
+  95%,
+  97% {
+    opacity: 1;
+  }
+}
+
+@keyframes shake {
+  25% {
+    translate: -5px 0;
+  }
+  75% {
+    translate: 5px 0;
+  }
+}
+
+@keyframes ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 18px transparent;
+  }
+}
+
+.avatar[data-state="listening"] {
+  animation: ring 1.6s ease-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
